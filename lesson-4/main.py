@@ -12,15 +12,15 @@ def read(infile):
             line=line.strip()
             if not line: continue
             # 采用lambda代替def
-            t = lambda x: list(x.strip())
-            if len(t)<2: continue
-        # 写入d
-        for i in range(len(t)-2):
-            w1,w2,w3 = t[i],t[i+1],t[i+2]
-            d[w1][w2][w3]+=1
+            t = list(line)
+            # if len(t)<2: continue
+            # 写入d
+            for i in range(len(t)-2):
+                w1,w2,w3 = t[i],t[i+1],t[i+2]
+                d[w1][w2][w3]+=1
     # 写入json
     with open("data.json","w",encoding="utf-8") as f:
-        json.dump(to_usual_dict(w1,w2,w3,d),f,ensure_ascii=False,indent=4)
+        json.dump(to_usual_dict(w1,w2,w3,d),f,ensure_ascii=False,indent=2)
     
 
 # 转换成普通字典
