@@ -69,9 +69,9 @@ def run(infile, outfile):
             for i in range(len(t)-1):
                 d[(t[i],t[i+1])] += 1
 
-    with open(outfile,'w',encoding='utf-8') as g:
-        for (a,b),c in d.items():
-            g.write(a+" "+b+" "+str(c)+"\n")
+-   with open(outfile,'w',encoding='utf-8') as g:
+-       for (a,b),c in d.items():
+-           g.write(a+" "+b+" "+str(c)+"\n")
 ```
 
 ### 文件的切分

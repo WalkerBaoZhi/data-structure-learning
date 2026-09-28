@@ -1,3 +1,3 @@
 t="你"
 
-print(len(t))
+print(__file__)
