@@ -27,64 +27,17 @@ table = {
 
 ## 技术栈
 
-### 文件的读取
+### 文件的读取和切分
 
-看给了一个巨大巨大的txt，一次性读入肯定爆炸，使用流式读入
+看给了一个巨大巨大的txt，一次性读入肯定爆炸，使用流式读入，代码跟`lesson-2`一样
 
 ```py
-from collections import defaultdict
-
-def run(infile, outfile):
-    d = defaultdict(int)
+# 读入训练文件
     with open(infile,'r',encoding='utf-8') as f:
         for line in f:
             line=line.strip()
             if not line: continue
-            t = token_en(line) if is_en(line) else token_cn(line)
-            if len(t)<2: continue
-            for i in range(len(t)-1):
-                d[(t[i],t[i+1])] += 1
-
-    with open(outfile,'w',encoding='utf-8') as g:
-        for (a,b),c in d.items():
-            g.write(a+" "+b+" "+str(c)+"\n")
-```
-
-> 当然这个代码是从第二节课的东西搬过来的(doge
-
-改进一下
-
-```diff
-from collections import defaultdict
-
-def run(infile, outfile):
-    d = defaultdict(int)
-    with open(infile,'r',encoding='utf-8') as f:
-        for line in f:
-            line=line.strip()
-            if not line: continue
--           t = token_en(line) if is_en(line) else token_cn(line)
-+           t = token_cn(line)
-            if len(t)<2: continue
-            for i in range(len(t)-1):
-                d[(t[i],t[i+1])] += 1
-
--   with open(outfile,'w',encoding='utf-8') as g:
--       for (a,b),c in d.items():
--           g.write(a+" "+b+" "+str(c)+"\n")
-```
-
-### 文件的切分
-
-```py
-def token_cn(s):
-    return list(s.strip())
-```
-
-经过以上两个步骤，文本就变成了可以处理的格式
-
-```text
-我 是 奶 龙
+            t = list(line)
 ```
 
 ### 建立字典并且写入json ⭐️
@@ -95,6 +48,32 @@ def token_cn(s):
 > 注意json保存时不能用元组直接保存
 
 ```py
-from collections import defaultdict
-import json
+# 建立一个字典
+    d = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+
+# 写入d
+    for i in range(len(t)-2):
+        w1,w2,w3 = t[i],t[i+1],t[i+2]
+        d[w1][w2][w3]+=1
+
+# 写入json
+    with open("data.json","w",encoding="utf-8") as f:
+        json.dump(to_usual_dict(w1,w2,w3,d),f,ensure_ascii=False,indent=2)
+
+# 转换成普通字典
+def to_usual_dict(x,y,z,ori_dict):
+    usual_d = {
+        x: {
+            y: dict(sc)
+            for y,sc in st.items()
+        }
+        for x,st in ori_dict.items()
+    }
+    return usual_d
+```
+
+到这里，学习的部分就结束了，下面开始生成部分
+
+---
+
 

@@ -11,9 +11,7 @@ def read(infile):
         for line in f:
             line=line.strip()
             if not line: continue
-            # 采用lambda代替def
             t = list(line)
-            # if len(t)<2: continue
             # 写入d
             for i in range(len(t)-2):
                 w1,w2,w3 = t[i],t[i+1],t[i+2]
