@@ -5,7 +5,7 @@ import argparse # 可以用sys.argv但是想学个nb一点的
 import random
 
 # 数据的读入和处理
-def read(infile):
+def read(infile,outfile):
     # 建立一个字典
     d = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
     # 读入训练文件
@@ -19,7 +19,7 @@ def read(infile):
                 w1,w2,w3 = t[i],t[i+1],t[i+2]
                 d[w1][w2][w3]+=1
     # 写入json
-    with open("data.json","w",encoding="utf-8") as f:
+    with open(outfile,"w",encoding="utf-8") as f:
         json.dump(to_usual_dict(w1,w2,w3,d),f,ensure_ascii=False,indent=2)
     
 
@@ -78,7 +78,7 @@ def main ():
     # python3 main.py learn input.file --output xxx.xxx (default is data.json)
     tui_learn = sub.add_parser("learn")
     tui_learn.add_argument("input")
-    tui_learn.add_argument("output",default="data.json")
+    tui_learn.add_argument("--output",default="data.json")
 
     # 生成
     # python3 main.py generate --use xxx.file --start "你好" --length 200 --seed 100
@@ -92,10 +92,7 @@ def main ():
 
     if args.command == "learn":
         # 如果学习扒拉扒拉的代码
-        os.system("clear && ls -alh")
-        os.chdir(os.path.dirname(os.path.abspath(__file__)))
-        file = str(input("输入你的学习文件路径"))
-        read(file)
+        read(args.input,args.output)
 
         
     elif args.command == "generate":
