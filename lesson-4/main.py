@@ -11,7 +11,7 @@ def read(infile,outfile):
     # 读入训练文件
     with open(infile,'r',encoding='utf-8') as f:
         for line in f:
-            line=line.strip().replace(" ","")
+            line=line.strip().replace(" ","").replace("\u3000","").replace("\u00A0","")
             if not line: continue
             t = list(line)
             # 写入d
