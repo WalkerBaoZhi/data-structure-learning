@@ -11,7 +11,7 @@ def read(infile,outfile):
     # 读入训练文件
     with open(infile,'r',encoding='utf-8') as f:
         for line in f:
-            line=line.strip()
+            line=line.strip().replace(" ","")
             if not line: continue
             t = list(line)
             # 写入d
@@ -84,7 +84,7 @@ def main ():
     # python3 main.py generate --use xxx.file --start "你好" --length 200 --seed 100
     tui_gen = sub.add_parser("generate")
     tui_gen.add_argument("--use",default="data.json")
-    tui_gen.add_argument("--start",default=None) # 默认从没有开头开始
+    tui_gen.add_argument("--start",default="") # 默认从没有开头开始
     tui_gen.add_argument("--length",type=int,default=50) # max gen lehgth
     tui_gen.add_argument("--seed",type=int,default=None) # seed for random
 
