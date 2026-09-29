@@ -55,7 +55,7 @@ def generate(table,start,max_length,seed):
     w1,w2,res = get_start_word(table,start)
     # 下面需要append需要把res转为list
     res_ch = list(res)
-    while len(res)<=max_length:
+    while len(res_ch)<=max_length:
         if w1 not in table or w2 not in table[w1]:
             break
         # 最后一层字典
@@ -85,7 +85,7 @@ def main ():
     tui_gen = sub.add_parser("generate")
     tui_gen.add_argument("--use",default="data.json")
     tui_gen.add_argument("--start",default=None) # 默认从没有开头开始
-    tui_gen.add_argument("--length",type=int,default=300) # max gen lehgth
+    tui_gen.add_argument("--length",type=int,default=50) # max gen lehgth
     tui_gen.add_argument("--seed",type=int,default=None) # seed for random
 
     args = parser.parse_args()
