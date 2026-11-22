@@ -365,3 +365,311 @@ def decompress_file(in_file,out_file):
 ## 结束了吗？
 
 **肯定没有**
+
+接下来我打算把它打包成一个deb程序并且部署到我的源上面
+
+| 环节 | 工具 | 用途 |
+|---|---|---|
+| Python 打包 | PyInstaller | 生成独立可执行文件 |
+| Debian 包制作 | dpkg-deb | 制作 .deb |
+| 软件源管理 | aptly | 管理版本、生成软件仓库 |
+| 仓库签名 | GPG | 让 apt 验证软件源可信性 |
+| 网站服务 | Nginx | 通过 HTTPS 提供软件源 |
+
+## 构建可执行二进制
+
+```bash
+# 安装pyinstaller
+pip install --upgrade pyinstaller
+
+# 生成二进制
+python -m PyInstaller \
+    --clean \
+    --noconfirm \
+    --onefile \
+    --name wtar \
+    main.py
+```
+
+**但是考虑到我的系统是Debian 13，但是用Ubuntu的人会多一些（至少我见到的是这样）所以还得构建兼容Ubuntu 22.04+的系统
+
+```dockerfile
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 安装 Python 和构建工具
+RUN apt-get update && apt-get install -y \
+    python3 \
+    python3-pip \
+    python3-venv \
+    binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# 创建独立 Python 环境
+RUN python3 -m venv /opt/venv
+
+ENV PATH="/opt/venv/bin:$PATH"
+
+# 安装 PyInstaller
+RUN pip install --no-cache-dir --upgrade pip
+RUN pip install --no-cache-dir pyinstaller
+
+WORKDIR /app
+
+CMD ["pyinstaller", \
+     "--clean", \
+     "--noconfirm", \
+     "--onefile", \
+     "--name", "wtar", \
+     "main.py"]
+```
+
+构建镜像
+```bash
+docker build -t wtar-builder .
+```
+
+## 创建.deb软件包
+
+先说一下.deb的格式（本质压缩包..）
+
+```
+pkg
+├── DEBIAN
+│   └── control
+└── usr
+    └── bin
+        └── 程序
+```
+
+编写control文件
+```bash
+vim pkg/DEBIAN/control
+```
+插入
+```
+Package: wtar
+Version: 1.0.0-1
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Walker BaoZhi
+Depends: libc6 (>= 2.35), zlib1g
+Description: Huffman-based file compression utility
+ A command-line file compression utility implemented
+ in Python using the Huffman coding algorithm.
+```
+
+> 都能看懂
+
+构建 `.deb` 文件
+
+```bash
+dpkg-deb --build --root-owner-group \
+    pkg \
+    packages/wtar_1.0.0-1_amd64.deb
+```
+
+检查一下
+```bash
+dpkg-deb -I packages/wtar_1.0.0-1_amd64.deb
+dpkg-deb -c packages/wtar_1.0.0-1_amd64.deb
+```
+
+> -I 查看元数据 -c 查看内部文件
+
+至此本地就结束了，现在可以
+```bash
+sudo apt install ./packages/wtar_1.0.0-1_amd64.deb
+```
+
+## 部署云端软件源
+
+我这有环境docker+nginx+npm，现在只需要走这个流程就行
+
+```
+用户的 apt
+    │
+    │ HTTPS
+    ▼
+source.chihiro.host
+    │
+    ▼
+NPM（负责 HTTPS 证书、域名和反代）（有手就行）
+    │
+    │ HTTP（Docker 内部网络）
+    ▼
+wtar-repo:80
+    │
+    ▼
+APT 仓库文件
+```
+
+在服务器建立仓库
+```
+my-repo/
+├── incoming  暂存文件
+└── public  发布
+```
+
+生成密钥
+```bash
+gpg --full-generate-key
+```
+按照提示做
+
+> 我们需要生成大量的随机字节。在质数生成期间做些其他操作（敲打键盘、移动鼠标、读写硬盘之类的）将会是一个不错的主意；这会让随机数发生器有更好的机会获得足够的熵。
+> 666
+
+导出公钥
+```bash
+mkdir -p /opt/my-repo/keys
+chmod 700 /opt/my-repo/keys
+
+gpg --armor --export "Chihiro APT Repository" \
+    > /opt/my-repo/keys/chihiro-archive-key.asc
+```
+
+使用docker构建我们的aptly仓库
+
+```Dockerfile
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 使用阿里云 Debian 镜像源（清华源在本网络返回 403，不可用）
+RUN rm -f /etc/apt/sources.list.d/debian.sources && \
+    cat > /etc/apt/sources.list <<'SOURCES'
+deb http://mirrors.aliyun.com/debian/ bookworm main contrib non-free non-free-firmware
+deb http://mirrors.aliyun.com/debian/ bookworm-updates main contrib non-free non-free-firmware
+deb http://mirrors.aliyun.com/debian/ bookworm-backports main contrib non-free non-free-firmware
+deb http://mirrors.aliyun.com/debian-security bookworm-security main contrib non-free non-free-firmware
+SOURCES
+
+# 强制使用 IPv4
+RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4
+
+# 安装 aptly、GPG 和证书
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        aptly \
+        gnupg \
+        ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /work
+
+CMD ["aptly", "version"]
+```
+
+```bash
+docker build -t aptly:local .
+```
+
+验证一下
+```bash
+docker run --rm aptly:local
+```
+
+理论上输出版本信息
+
+继续把我们的APT专用密钥从 `~/.gnupg` 中分离出来，因为过会儿要把目录挂载给docker
+
+```bash
+install -d -m 700 /opt/my-repo/gnupg
+
+set -o pipefail
+
+gpg --export-secret-keys --armor 主密钥长KEY ID | \
+gpg --homedir /opt/my-repo/gnupg --import
+```
+
+创建aptly的数据仓库
+
+```bash
+mkdir -p /opt/my-repo/data
+```
+
+创建aptly本地仓库
+
+```bash
+docker run --rm \
+  -v /opt/my-repo/data:/root/.aptly \
+  -v /opt/my-repo/gnupg:/root/.gnupg \
+  aptly:local \
+  aptly repo create \
+    -distribution=stable \
+    -component=main \
+    wtar
+```
+
+把wtar加入仓库
+
+```bash
+docker run --rm \
+  -v /opt/my-repo/data:/root/.aptly \
+  -v /opt/my-repo/incoming:/incoming:ro \
+  aptly:local \
+  aptly repo add wtar /incoming/wtar_1.0.0-1_amd64.deb
+```
+
+创建文件使得容器能够得到 `Chihiro APT Repo` 的密码
+
+```bash
+install -m 600 /dev/null /opt/my-repo/gnupg/passphrase
+```
+
+**发布软件源**
+
+```bash
+docker run --rm \
+  -v /opt/my-repo/data:/root/.aptly \
+  -v /opt/my-repo/gnupg:/root/.gnupg \
+  aptly:local \
+  aptly publish repo \
+    -batch \
+    -architectures=amd64 \
+    -gpg-key=F28C86B4807F5C48 \
+    -gpg-provider=gpg \
+    -passphrase-file=/root/.gnupg/passphrase \
+    -distribution=stable \
+    -component=main \
+    wtar
+```
+
+配置npm反代（有手就行）
+
+## 在本地安装
+
+下载安装仓库密钥
+
+```bash
+sudo install -d -m 755 /etc/apt/keyrings
+curl -fsSL https://source.chihiro.host/chihiro-archive-key.asc \
+  | sudo gpg --dearmor \
+  -o /etc/apt/keyrings/chihiro-archive-keyring.gpg
+sudo chmod 644 /etc/apt/keyrings/chihiro-archive-keyring.gpg
+```
+
+添加软件源
+
+```bash
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/chihiro-archive-keyring.gpg] https://source.chihiro.host stable main" \
+  | sudo tee /etc/apt/sources.list.d/chihiro.list
+```
+
+更新软件源 `sudo apt update`
+
+预期输出
+```
+获取:4 https://source.chihiro.host stable InRelease [4,306 B]
+获取:8 https://source.chihiro.host stable/main amd64 Packages [509 B]
+```
+
+## 安装wtar
+
+```bash
+sudo apt install wtar
+wtar --help
+```

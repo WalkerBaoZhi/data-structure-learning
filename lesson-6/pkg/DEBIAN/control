@@ -1,0 +1,10 @@
+Package: wtar
+Version: 1.0.0-1
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Walker BaoZhi
+Depends: libc6 (>= 2.35), zlib1g
+Description: Huffman-based file compression utility
+ A command-line file compression utility implemented
+ in Python using the Huffman coding algorithm.
